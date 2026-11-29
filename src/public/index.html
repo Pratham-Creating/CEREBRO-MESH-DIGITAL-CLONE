@@ -16,11 +16,23 @@
       </div>
       <nav>
         <a href="#dashboard" class="active">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;margin-right:10px;"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="nav-icon"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
           Dashboard
         </a>
+        <a href="#behaviour">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="nav-icon"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+          Behavioural Log
+        </a>
+        <a href="#memory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="nav-icon"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="9" r="3"></circle><path d="M6 9v6"></path><path d="M9 6h3a3 3 0 0 1 3 3v0"></path></svg>
+          Memory &amp; Brain
+        </a>
+        <a href="#predictions">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="nav-icon"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+          Predictions
+        </a>
         <a href="#chat">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;margin-right:10px;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="nav-icon"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
           Ask CEREBRO
         </a>
       </nav>
@@ -34,7 +46,7 @@
       <section id="dashboard" class="page active">
         <header>
           <h1>Digital Clone Timeline</h1>
-          <p class="subtitle">Real-time local activity tracking</p>
+          <p class="subtitle">Real-time local activity tracking across windows, files, and screenshots</p>
           <div class="toolbar">
             <select id="range" class="glass-select">
               <option value="today">Today</option>
@@ -44,7 +56,7 @@
             <button id="refresh" class="glass-btn">Refresh</button>
           </div>
         </header>
-        
+
         <div class="metrics" id="metrics">
           <div class="metric-card glass-card"><span>Tracked Apps</span><strong>—</strong></div>
           <div class="metric-card glass-card"><span>Events</span><strong>—</strong></div>
@@ -62,9 +74,10 @@
               <select id="eventType" class="glass-select">
                 <option value="">All events</option>
                 <option value="window_focus">Window focus</option>
-                <option value="input_batch">Keystrokes & Clicks</option>
+                <option value="input_batch">Keystrokes &amp; Clicks</option>
                 <option value="file_modified">File Modified</option>
                 <option value="screenshot">Screenshots</option>
+                <option value="clipboard_changed">Clipboard</option>
                 <option value="network_activity">Network</option>
               </select>
             </div>
@@ -78,10 +91,126 @@
         </div>
       </section>
 
+      <section id="behaviour" class="page">
+        <header>
+          <h1>Behavioural Log</h1>
+          <p class="subtitle">Cross-app activity episodes &amp; actual time spent (stored in <code>behavioural_tracker.db</code>)</p>
+          <div class="toolbar memory-toolbar">
+            <select id="behaviourCategory" class="glass-select">
+              <option value="">All categories</option>
+              <option value="coding">Coding</option>
+              <option value="debugging">Debugging</option>
+              <option value="browsing_research">Browsing &amp; Research</option>
+              <option value="writing_docs">Writing &amp; Docs</option>
+              <option value="communication">Communication</option>
+              <option value="design">Design</option>
+              <option value="system_admin">System Admin</option>
+              <option value="media_entertainment">Media &amp; Entertainment</option>
+              <option value="idle">Idle</option>
+              <option value="other">Other</option>
+            </select>
+            <input type="text" id="behaviourSearch" class="glass-select memory-search-input" placeholder="Search behaviour descriptions...">
+            <button id="analyzeNow" class="glass-btn accent-btn">Analyze Now</button>
+          </div>
+        </header>
+
+        <div class="metrics" id="behaviourMetrics">
+          <div class="metric-card glass-card"><span>Behaviour Episodes</span><strong>—</strong></div>
+          <div class="metric-card glass-card"><span>Top Category</span><strong>—</strong></div>
+          <div class="metric-card glass-card"><span>Analyzed Time</span><strong>—</strong></div>
+        </div>
+
+        <div id="behaviourList" class="behaviour-list">
+          <div class="glass-card" style="color:var(--text-muted)">Loading behavioural entries...</div>
+        </div>
+      </section>
+
+      <section id="memory" class="page">
+        <header>
+          <div class="header-split">
+            <div>
+              <h1>Memory &amp; Brain</h1>
+              <p class="subtitle">Everything CEREBRO knows about you — structured as a neural cortex map and a task branch tree (<code>cerebro_memory.db</code>)</p>
+            </div>
+            <div class="mode-switch">
+              <button type="button" id="viewBrainBtn" class="mode-btn active">Brain Map</button>
+              <button type="button" id="viewTreeBtn" class="mode-btn">Branch Tree</button>
+            </div>
+          </div>
+          <div class="toolbar memory-toolbar">
+            <input type="text" id="memoryQuery" class="glass-select memory-search-input" placeholder="Retrieve memories for a task or situation (e.g., vscode, sqlite, kitty)...">
+            <button id="retrieveMemoryBtn" class="glass-btn accent-btn">Retrieve</button>
+            <button id="matchSituationBtn" class="glass-btn">Match Current Situation</button>
+            <button id="consolidateBtn" class="glass-btn">Consolidate Memories</button>
+          </div>
+        </header>
+
+        <div id="memoryPipelineStats" class="pipeline-ribbon glass-card"></div>
+
+        <div id="brainSubView">
+          <div id="brainMapContainer" class="brain-map-wrap">
+            <div class="glass-card" style="color:var(--text-muted)">Loading CEREBRO Brain Map...</div>
+          </div>
+          <div id="brainLobeDetail" class="glass-card brain-lobe-detail" style="display:none;"></div>
+        </div>
+
+        <div id="treeSubView" style="display:none;">
+          <div id="memoryTreeContainer" class="memory-tree-wrap">
+            <div class="glass-card" style="color:var(--text-muted)">Loading memory tree...</div>
+          </div>
+          <div class="memory-bottom-grid">
+            <div class="panel glass-card">
+              <h2>Detected Patterns &amp; Routines</h2>
+              <div id="memoryPatterns" class="memory-side-list"></div>
+            </div>
+            <div class="panel glass-card">
+              <h2>Learned Preferences</h2>
+              <div id="memoryPreferences" class="memory-side-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="predictions" class="page">
+        <header>
+          <h1>Behavioural Prediction Engine</h1>
+          <p class="subtitle">Memory-grounded predictions on window switch, accuracy evaluation, and labelled ML dataset builder</p>
+          <div class="toolbar memory-toolbar">
+            <select id="predictionOutcomeFilter" class="glass-select">
+              <option value="">All outcomes</option>
+              <option value="pending">Pending evaluation</option>
+              <option value="accurate">Accurate</option>
+              <option value="partially_accurate">Partially accurate</option>
+              <option value="inaccurate">Inaccurate</option>
+            </select>
+            <button id="predictNowBtn" class="glass-btn accent-btn">Predict Current Window</button>
+            <button id="evaluatePendingBtn" class="glass-btn">Evaluate Pending</button>
+            <a id="exportDatasetBtn" href="/api/predictions/dataset?format=jsonl" class="glass-btn" style="text-decoration:none;display:inline-flex;align-items:center;">Export ML Dataset (.jsonl)</a>
+          </div>
+        </header>
+
+        <div class="metrics" id="predictionMetrics">
+          <div class="metric-card glass-card"><span>Predictions</span><strong>—</strong></div>
+          <div class="metric-card glass-card"><span>Avg Accuracy</span><strong>—</strong></div>
+          <div class="metric-card glass-card"><span>Labelled Dataset</span><strong>—</strong></div>
+        </div>
+
+        <div id="predictionList" class="behaviour-list">
+          <div class="glass-card" style="color:var(--text-muted)">Loading predictions...</div>
+        </div>
+      </section>
+
       <section id="chat" class="page">
         <header>
           <h1>Ask CEREBRO</h1>
-          <p class="subtitle">Query your digital clone database directly using natural language.</p>
+          <p class="subtitle">Exact personal recall &amp; memory-first assistant powered by all three CEREBRO databases.</p>
+          <div class="recall-chips" style="margin-top:14px;">
+            <button type="button" class="recall-chip" data-chat-q="What last task did I do in kitty?">Last task in kitty</button>
+            <button type="button" class="recall-chip" data-chat-q="What last task did I do in vscode?">Last task in vscode</button>
+            <button type="button" class="recall-chip" data-chat-q="What are my recurring workflows?">Recurring workflows</button>
+            <button type="button" class="recall-chip" data-chat-q="What files did I modify recently?">Recently modified files</button>
+            <button type="button" class="recall-chip" data-chat-q="Summarize my activities today">Summarize today</button>
+          </div>
         </header>
         <div class="chat-container glass-card">
           <div id="chat-messages" class="chat-messages">
@@ -89,11 +218,11 @@
               <div class="avatar">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
               </div>
-              <div class="text">Hello! I am CEREBRO. You can ask me things like:<br><br>• What did I do in vscode today?<br>• Which app did I spend the most time on?<br>• What files did I modify recently?</div>
+              <div class="text">Hello! I am CEREBRO. Ask me anything about your past tasks, workflows, or files — I retrieve exact answers from your accumulated memories and activity databases without clutter.</div>
             </div>
           </div>
           <form id="chat-form" class="chat-input">
-            <input type="text" id="chat-input" placeholder="e.g., What did I work on today?" required autocomplete="off">
+            <input type="text" id="chat-input" placeholder="e.g., What last task did I do in kitty?" required autocomplete="off">
             <button type="submit" class="send-btn">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
             </button>

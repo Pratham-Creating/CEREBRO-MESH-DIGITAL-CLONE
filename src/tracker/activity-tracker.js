@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { normalizeAppName } from './app-normalizer.js';
 
 function fingerprint(snapshot) {
   return [snapshot.appName || '', snapshot.processId || '', snapshot.windowTitle || ''].join('|');
@@ -8,21 +9,35 @@ function hash(value) {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+function isLoopbackAddress(addr = '') {
+  const clean = String(addr).trim().toLowerCase();
+  return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost' || clean === '0.0.0.0' || clean === '::' || clean.startsWith('127.');
+}
+
 export class ActivityTracker {
-  constructor({ repository, sampler, pollIntervalMs, clipboardCapture, excludedProcessNames, logger = console }) {
+  constructor({ repository, sampler, pollIntervalMs, clipboardCapture, excludedProcessNames, onWindowChange = null, onActivityTick = null, logger = console }) {
     this.repository = repository;
     this.sampler = sampler;
     this.pollIntervalMs = pollIntervalMs;
     this.clipboardCapture = clipboardCapture;
     this.excludedProcessNames = excludedProcessNames;
+    this.onWindowChange = onWindowChange;
+    this.onActivityTick = onActivityTick;
     this.logger = logger;
     this.timer = null;
     this.running = false;
     this.lastWindowFingerprint = null;
+    this.lastWindowSnapshot = null;
     this.currentSessionId = null;
     this.lastClipboardHash = null;
     this.lastNetworkHash = null;
+    this.lastNetworkAt = 0;
     this.lastIdle = null;
+    this.lastWindowPrivate = false;
+  }
+
+  isSensitiveOrIdle() {
+    return Boolean(this.lastWindowPrivate || this.lastIdle);
   }
 
   async start() {
@@ -40,6 +55,7 @@ export class ActivityTracker {
       await this.repository.closeWindowSession(this.currentSessionId, new Date());
       this.currentSessionId = null;
     }
+    await this.sampler?.stop?.();
   }
 
   async tick() {
@@ -47,11 +63,23 @@ export class ActivityTracker {
     const raw = await this.sampler();
     const at = new Date();
     const snapshot = { ...raw, at };
-    const privateApp = raw.appName && this.excludedProcessNames.has(raw.appName.toLowerCase());
+    const normalizedApp = normalizeAppName(raw.rawAppName || raw.appName, raw.processName);
+    const privateApp = Boolean(
+      (raw.rawAppName && this.excludedProcessNames.has(raw.rawAppName.toLowerCase())) ||
+      (raw.appName && this.excludedProcessNames.has(raw.appName.toLowerCase())) ||
+      (normalizedApp && this.excludedProcessNames.has(normalizedApp.toLowerCase())) ||
+      (raw.processName && this.excludedProcessNames.has(raw.processName.toLowerCase())),
+    );
+    this.lastWindowPrivate = privateApp;
     await this.captureWindow(snapshot, privateApp);
     await this.captureIdle(snapshot, privateApp);
     await this.captureClipboard(snapshot, privateApp);
     await this.captureNetwork(snapshot, privateApp);
+    if (this.onActivityTick) {
+      Promise.resolve(this.onActivityTick(snapshot, { privateApp })).catch((err) => {
+        this.logger.error('onActivityTick hook failed', err);
+      });
+    }
   }
 
   async captureWindow(snapshot, privateApp) {
@@ -59,19 +87,32 @@ export class ActivityTracker {
     const key = fingerprint(snapshot);
     if (key === this.lastWindowFingerprint) return;
     if (this.currentSessionId) await this.repository.closeWindowSession(this.currentSessionId, snapshot.at);
+    const previousSnapshot = this.lastWindowSnapshot;
+    const safeTitle = privateApp ? '[excluded application]' : snapshot.windowTitle;
     this.lastWindowFingerprint = key;
+    this.lastWindowSnapshot = {
+      appName: snapshot.appName,
+      windowTitle: safeTitle,
+      processId: snapshot.processId,
+      at: snapshot.at,
+    };
     this.currentSessionId = await this.repository.openWindowSession({
       ...snapshot,
-      windowTitle: privateApp ? '[excluded application]' : snapshot.windowTitle,
+      windowTitle: safeTitle,
     });
     await this.repository.recordEvent({
       occurredAt: snapshot.at,
       type: 'window_focus',
       appName: snapshot.appName,
-      windowTitle: privateApp ? '[excluded application]' : snapshot.windowTitle,
+      windowTitle: safeTitle,
       processId: snapshot.processId,
       data: { source: 'foreground-window', excluded: Boolean(privateApp) },
     });
+    if (this.onWindowChange) {
+      Promise.resolve(this.onWindowChange(snapshot, { privateApp, previousSnapshot })).catch((err) => {
+        this.logger.error('onWindowChange hook failed', err);
+      });
+    }
   }
 
   async captureIdle(snapshot, privateApp) {
@@ -90,18 +131,42 @@ export class ActivityTracker {
 
   async captureNetwork(snapshot, privateApp) {
     if (privateApp || !snapshot.network || snapshot.network.length === 0) return;
-    
-    const netHash = hash(JSON.stringify(snapshot.network));
+    // Do not log background sockets when the user is idle/inactive in the window
+    if (Number(snapshot.idleMs || 0) >= 15_000) return;
+
+    // Ignore loopback/local IPC sockets (e.g. 127.0.0.1 / ::1) and deduplicate by remote endpoint
+    const uniqueRemote = new Map();
+    for (const conn of snapshot.network) {
+      if (!conn?.remoteAddress || isLoopbackAddress(conn.remoteAddress)) continue;
+      const key = `${conn.remoteAddress}:${conn.remotePort || ''}`;
+      if (!uniqueRemote.has(key)) {
+        uniqueRemote.set(key, {
+          remoteAddress: conn.remoteAddress,
+          remotePort: conn.remotePort ?? null,
+        });
+      }
+    }
+    if (uniqueRemote.size === 0) return;
+
+    const endpoints = [...uniqueRemote.values()].sort((a, b) =>
+      `${a.remoteAddress}:${a.remotePort}`.localeCompare(`${b.remoteAddress}:${b.remotePort}`),
+    );
+    const netHash = hash(`${snapshot.appName || ''}|${JSON.stringify(endpoints)}`);
     if (netHash === this.lastNetworkHash) return;
+
+    const nowMs = snapshot.at instanceof Date ? snapshot.at.getTime() : Date.now();
+    if (nowMs - this.lastNetworkAt < 60_000) return;
+
     this.lastNetworkHash = netHash;
-    
+    this.lastNetworkAt = nowMs;
+
     await this.repository.recordEvent({
       occurredAt: snapshot.at,
       type: 'network_activity',
       appName: snapshot.appName || null,
       windowTitle: snapshot.windowTitle || null,
       processId: snapshot.processId || null,
-      data: { connections: snapshot.network }
+      data: { connections: endpoints },
     });
   }
 

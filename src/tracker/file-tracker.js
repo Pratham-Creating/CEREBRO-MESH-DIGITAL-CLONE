@@ -4,13 +4,20 @@ import fs from 'node:fs/promises';
 
 export function createFileTracker({ paths, repository, logger = console }) {
   let watcher = null;
+  const normalize = (value) => {
+    const resolved = path.resolve(value);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  };
   const ignoredRoots = [
     path.resolve(process.cwd(), 'node_modules'),
     path.resolve(process.cwd(), 'work'),
-  ].map((item) => item.toLowerCase());
+    path.resolve(process.cwd(), 'screenshots'),
+  ].map(normalize);
 
   function shouldIgnore(filePath) {
-    const normalized = path.resolve(filePath).toLowerCase();
+    const normalized = normalize(filePath);
+    const base = path.basename(normalized);
+    if (base.startsWith('activity_tracker.db') || base.startsWith('behavioural_tracker.db') || base.startsWith('cerebro_memory.db')) return true;
     return ignoredRoots.some((root) => normalized === root || normalized.startsWith(`${root}${path.sep}`));
   }
 

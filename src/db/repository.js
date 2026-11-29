@@ -1,5 +1,26 @@
-function sqlDate(date) {
+export function sqlDate(date) {
+  if (date instanceof Date) {
+    return date.toISOString().slice(0, 23).replace('T', ' ');
+  }
+  if (typeof date === 'string') {
+    const trimmed = date.trim();
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(trimmed)) {
+      const parsed = new Date(`${trimmed.replace(' ', 'T')}Z`);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toISOString().slice(0, 23).replace('T', ' ');
+      }
+    }
+  }
   return new Date(date).toISOString().slice(0, 23).replace('T', ' ');
+}
+
+function parseJsonField(value) {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
 }
 
 export function createRepository(db) {
@@ -33,8 +54,8 @@ export function createRepository(db) {
       const conditions = [];
       const values = [];
       if (type) { conditions.push('event_type = ?'); values.push(type); }
-      if (from) { conditions.push('occurred_at >= ?'); values.push(from); }
-      if (to) { conditions.push('occurred_at <= ?'); values.push(to); }
+      if (from) { conditions.push('occurred_at >= ?'); values.push(sqlDate(from)); }
+      if (to) { conditions.push('occurred_at <= ?'); values.push(sqlDate(to)); }
       values.push(Math.min(Math.max(Number(limit) || 200, 1), 1000));
       const [rows] = await db.execute(
         `SELECT id, occurred_at AS occurredAt, event_type AS type, app_name AS appName,
@@ -47,8 +68,8 @@ export function createRepository(db) {
     async listSessions({ limit = 100, from, to }) {
       const conditions = [];
       const values = [];
-      if (from) { conditions.push('started_at >= ?'); values.push(from); }
-      if (to) { conditions.push('started_at <= ?'); values.push(to); }
+      if (from) { conditions.push('started_at >= ?'); values.push(sqlDate(from)); }
+      if (to) { conditions.push('started_at <= ?'); values.push(sqlDate(to)); }
       values.push(Math.min(Math.max(Number(limit) || 100, 1), 1000));
       const [rows] = await db.execute(
         `SELECT id, started_at AS startedAt, ended_at AS endedAt,
@@ -62,8 +83,8 @@ export function createRepository(db) {
     async dashboard({ from, to }) {
       const where = [];
       const values = [];
-      if (from) { where.push('started_at >= ?'); values.push(from); }
-      if (to) { where.push('started_at <= ?'); values.push(to); }
+      if (from) { where.push('started_at >= ?'); values.push(sqlDate(from)); }
+      if (to) { where.push('started_at <= ?'); values.push(sqlDate(to)); }
       const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
       const [apps] = await db.execute(
         `SELECT app_name AS appName, COUNT(*) AS sessionCount,
@@ -75,6 +96,42 @@ export function createRepository(db) {
          GROUP BY event_type ORDER BY count DESC`, values,
       );
       return { apps, counts };
+    },
+    /**
+     * Fetch raw activity events and overlapping window sessions for a given time range.
+     */
+    async getActivityWindow({ from, to }) {
+      const fromSql = sqlDate(from);
+      const toSql = sqlDate(to);
+      const [events] = await db.execute(
+        `SELECT id, occurred_at AS occurredAt, event_type AS type, app_name AS appName,
+                window_title AS windowTitle, process_id AS processId, data
+         FROM activity_events
+         WHERE occurred_at >= ? AND occurred_at <= ?
+         ORDER BY occurred_at ASC`,
+        [fromSql, toSql],
+      );
+      const [sessions] = await db.execute(
+        `SELECT id, started_at AS startedAt, ended_at AS endedAt, duration_ms AS durationMs,
+                app_name AS appName, window_title AS windowTitle, process_id AS processId
+         FROM window_sessions
+         WHERE started_at <= ? AND (ended_at IS NULL OR ended_at >= ?)
+         ORDER BY started_at ASC`,
+        [toSql, fromSql],
+      );
+      return {
+        events: events.map((row) => ({ ...row, data: parseJsonField(row.data) })),
+        sessions,
+      };
+    },
+    /**
+     * Find the earliest recorded timestamp in activity_events or window_sessions.
+     */
+    async getEarliestActivityTime() {
+      const [eventRows] = await db.execute(`SELECT MIN(occurred_at) AS minTime FROM activity_events`);
+      const [sessionRows] = await db.execute(`SELECT MIN(started_at) AS minTime FROM window_sessions`);
+      const times = [eventRows[0]?.minTime, sessionRows[0]?.minTime].filter(Boolean).sort();
+      return times[0] || null;
     },
   };
 }

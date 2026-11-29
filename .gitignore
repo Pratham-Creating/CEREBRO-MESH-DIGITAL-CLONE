@@ -5,3 +5,6 @@ data/
 screenshots/
 work/
 activity_tracker.db*
+behavioural_tracker.db*
+cerebro_memory.db*
+scripts/.wayland-idle
